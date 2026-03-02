@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shared Notes App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1877f2">
+  <style>
+    body{font-family:Arial;margin:0;padding:10px;background:#f0f0f0;transition:0.3s;}
+    body.dark{background:#18191a;color:#e4e6eb;}
+    header{background:#1877f2;color:white;padding:10px;font-size:22px;text-align:center;border-radius:5px;}
+    .box{background:white;border-radius:10px;padding:10px;margin:10px 0;transition:0.3s;}
+    body.dark .box{background:#242526;}
+    input,textarea{width:100%;padding:8px;margin:5px 0;border-radius:5px;border:1px solid #ccc;background:#fff;color:#000;}
+    body.dark input,body.dark textarea{background:#3a3b3c;color:#e4e6eb;border:1px solid #555;}
+    button{padding:8px;background:#1877f2;color:white;border:none;border-radius:5px;cursor:pointer;margin-top:5px;}
+    button:hover{opacity:0.9;}
+    .note{border:1px solid #ccc;padding:8px;margin:5px 0;border-radius:5px;background:#fff;transition:0.3s;}
+    body.dark .note{background:#3a3b3c;border:1px solid #555;}
+    .note-header{display:flex;justify-content:space-between;align-items:center;}
+    .note-title{font-weight:bold;}
+    .nav-btns{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;}
+  </style>
+</head>
+<body>
+
+<header>Shared Notes App</header>
+
+<!-- Auth Box -->
+<div class="box" id="authBox">
+  <h3 id="authTitle">Login</h3>
+  <input type="text" id="username" placeholder="Username">
+  <input type="password" id="password" placeholder="Password">
+  <button onclick="submitAuth()">Submit</button>
+  <p id="toggleAuth" style="color:blue;cursor:pointer;">Create account</p>
+  <p id="message" style="color:red;"></p>
+</div>
+
+<!-- App Box -->
+<div class="box" id="appBox" style="display:none;">
+  <div class="nav-btns">
+    <button onclick="toggleDarkMode()">🌙 Dark Mode</button>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="box">
+    <input type="text" id="noteTitle" placeholder="Note Title">
+    <textarea id="noteContent" placeholder="Write your note here..."></textarea>
+    <button onclick="addNote()">Add Note</button>
+    <input type="text" id="searchInput" placeholder="Search notes..." oninput="searchNotes()">
+  </div>
+
+  <div id="notesList"></div>
+</div>
+
+<script>
+// Dark mode
+function toggleDarkMode(){
+  document.body.classList.toggle("dark");
+  localStorage.setItem("darkMode",document.body.classList.contains("dark"));
+}
+if(localStorage.getItem("darkMode")==="true") document.body.classList.add("dark");
+
+// Users system (login only)
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let currentUser = localStorage.getItem("currentUser") || "";
+
+// Shared notes (all users see same notes)
+let notes = JSON.parse(localStorage.getItem("notes")) || [];
+
+// Toggle login/register
+let isLogin=true;
+document.getElementById("toggleAuth").addEventListener("click",()=>{
+  isLogin=!isLogin;
+  document.getElementById("authTitle").innerText=isLogin?"Login":"Register";
+  document.getElementById("toggleAuth").innerText=isLogin?"Create account":"Back to Login";
+  document.getElementById("message").innerText="";
+});
+
+// Submit login/register
+function submitAuth(){
+  const username=document.getElementById("username").value.trim();
+  const password=document.getElementById("password").value.trim();
+  if(!username||!password) return alert("Enter username & password!");
+  
+  if(isLogin){
+    const user=users.find(u=>u.username===username && u.password===password);
+    if(user){currentUser=username; localStorage.setItem("currentUser",currentUser); showApp();}
+    else{document.getElementById("message").innerText="Invalid login!";}
+  } else {
+    if(users.find(u=>u.username===username)){document.getElementById("message").innerText="Username exists!"; return;}
+    users.push({username,password});
+    localStorage.setItem("users",JSON.stringify(users));
+    document.getElementById("message").innerText="Account created! Now login.";
+    isLogin=true;
+    document.getElementById("authTitle").innerText="Login";
+    document.getElementById("toggleAuth").innerText="Create account";
+  }
+}
+
+// Show app
+function showApp(){
+  document.getElementById("authBox").style.display="none";
+  document.getElementById("appBox").style.display="block";
+  renderNotes();
+}
+
+// Logout
+function logout(){
+  localStorage.removeItem("currentUser");
+  location.reload();
+}
+
+// Add note
+function addNote(){
+  const title=document.getElementById("noteTitle").value.trim();
+  const content=document.getElementById("noteContent").value.trim();
+  if(!title && !content) return alert("Enter title or content!");
+  notes.push({id:Date.now(),user:currentUser,title,content});
+  localStorage.setItem("notes",JSON.stringify(notes));
+  document.getElementById("noteTitle").value="";
+  document.getElementById("noteContent").value="";
+  renderNotes();
+}
+
+// Render notes
+function renderNotes(filtered=notes){
+  const notesDiv=document.getElementById("notesList");
+  notesDiv.innerHTML="";
+  filtered.slice().reverse().forEach(note=>{
+    const noteDiv=document.createElement("div");
+    noteDiv.className="note";
+    noteDiv.innerHTML=`
+      <div class="note-header">
+        <span class="note-title">${note.title || "Untitled"}</span>
+        <div>
+          <span style="font-size:12px;color:gray;">by ${note.user}</span>
+          <button onclick="editNote(${note.id})">Edit</button>
+          <button onclick="deleteNote(${note.id})">Delete</button>
+        </div>
+      </div>
+      <p>${note.content}</p>
+    `;
+    notesDiv.appendChild(noteDiv);
+  });
+}
+
+// Edit note
+function editNote(id){
+  let note = notes.find(n=>n.id===id);
+  const newTitle = prompt("Edit title:",note.title);
+  const newContent = prompt("Edit content:",note.content);
+  if(newTitle!==null) note.title=newTitle;
+  if(newContent!==null) note.content=newContent;
+  localStorage.setItem("notes",JSON.stringify(notes));
+  renderNotes();
+}
+
+// Delete note
+function deleteNote(id){
+  notes = notes.filter(n=>n.id!==id);
+  localStorage.setItem("notes",JSON.stringify(notes));
+  renderNotes();
+}
+
+// Search notes
+function searchNotes(){
+  const query=document.getElementById("searchInput").value.toLowerCase();
+  const filtered=notes.filter(n=>n.title.toLowerCase().includes(query) || n.content.toLowerCase().includes(query));
+  renderNotes(filtered);
+}
+
+// Auto-login if user already logged in
+if(currentUser){showApp();}
+</script>
+
+</body>
+</html>
